@@ -1552,6 +1552,21 @@ function injectStyles() {
       color: #dc4040;
     }
 
+    .qdv-bucket-pair-list {
+      max-block-size: 9rem;
+      overflow: auto;
+      margin: 0;
+      padding-inline-start: 1.25em;
+      color: var(--qdv-muted);
+      font-size: 12px;
+      overflow-wrap: anywhere;
+    }
+
+    .qdv-bucket-pair-heading {
+      color: var(--qdv-primary);
+      font-size: 12px;
+    }
+
     #${COURSE_DELAY_BUCKET_PANEL_ID} .qdv-bucket-progress {
       position: relative;
       height: ${DELAY_BUCKET_PROGRESS_HEIGHT_PX}px;
@@ -3731,6 +3746,8 @@ function normalizeDelayBucket(bucket, index = 0) {
     id,
     title: normalizeText(bucket.title || ""),
     keyword,
+    mode: bucket.mode === "paired" ? "paired" : "standard",
+    pairKeyword: normalizeText(typeof bucket.pairKeyword === "string" ? bucket.pairKeyword : ""),
     capacityHours: Math.max(0, Math.floor(Number(bucket.capacityHours) || 0)),
     rounding,
     order: Number.isFinite(Number(bucket.order)) ? Number(bucket.order) : index,
@@ -5160,9 +5177,14 @@ function createDelayBucketBody(courseDelayState, courseBuckets) {
   const list = document.createElement("div");
   list.className = "qdv-bucket-list";
 
-  const membershipCounts = getDelayBucketMembershipCounts(courseDelayState, courseBuckets);
+  const standardBuckets = courseBuckets.buckets.filter((bucket) => bucket.mode !== "paired");
+  const standardCounts = getDelayBucketMembershipCounts(courseDelayState, standardBuckets);
+  const allCounts = standardBuckets.length === courseBuckets.buckets.length
+    ? standardCounts
+    : getDelayBucketMembershipCounts(courseDelayState, courseBuckets.buckets);
   courseBuckets.buckets.forEach((bucket) => {
-    list.appendChild(createDelayBucketCard(courseDelayState, courseBuckets, bucket, membershipCounts));
+    const membershipCounts = bucket.mode === "paired" ? allCounts : standardCounts;
+    list.appendChild(createDelayBucketCard(courseDelayState, bucket, membershipCounts));
   });
 
   children.push(list);
@@ -5176,6 +5198,8 @@ function createDelayBucketDraft(bucket = {}) {
   return {
     title: bucket.title || "",
     keyword: bucket.keyword || "",
+    mode: bucket.mode || "standard",
+    pairKeyword: bucket.pairKeyword || "",
     capacityDays: capacityDays ? String(capacityDays) : "",
     capacityHours: remainingHours ? String(remainingHours) : "",
     roundingEnabled: bucket.rounding && bucket.rounding !== "none",
@@ -5194,6 +5218,8 @@ function captureDelayBucketEditor() {
     courseBucketEditor.draft = {
       title: form.querySelector('[name="title"]')?.value || "",
       keyword: form.querySelector('[name="keyword"]')?.value || "",
+      mode: form.querySelector('[name="mode"]')?.value || "standard",
+      pairKeyword: form.querySelector('[name="pairKeyword"]')?.value || "",
       capacityDays: form.querySelector('[name="capacityDays"]')?.value || "",
       capacityHours: form.querySelector('[name="capacityHours"]')?.value || "",
       roundingEnabled: Boolean(form.querySelector('[name="roundingEnabled"]')?.checked),
@@ -5228,7 +5254,7 @@ function createDelayBucketModal(courseDelayState, courseBuckets, editingBucket) 
     event.stopPropagation();
   });
 
-  const form = createDelayBucketForm(editingBucket);
+  const form = createDelayBucketForm(courseDelayState, editingBucket);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     await saveDelayBucketFromModal(courseDelayState, editingBucket, form);
@@ -5307,7 +5333,8 @@ function createDelayBucketHelpContent() {
     "در این بخش می‌تونید مجموع تاخیر مجاز مصرف شده و باقی‌مونده‌تون رو رصد کنید.",
     "می‌تونید برای انواع مختلف تمرین باکت‌های مختلف تعریف کنید.",
     "برای هر باکت مجموع تاخیر مجاز و کلیدواژه‌ای که این تمرین‌ها رو پیدا می‌کنه رو مشخص کنید.",
-    "هر تمرینی که عنوانش کلیدواژه‌ی مشخص شده رو داشته باشه به طور خودکار به باکت اضافه میشه. می‌تونید دستی تمرین‌ها رو حذف و اضافه کنید."
+    "هر تمرینی که عنوانش کلیدواژه‌ی مشخص شده رو داشته باشه به طور خودکار به باکت اضافه میشه. می‌تونید دستی تمرین‌ها رو حذف و اضافه کنید.",
+    "در باکت جفتی، دو کلیدواژه مثل تئوری و عملی مشخص کنید. جفت‌ها از روی عنوان یا شمارهٔ سری پیدا می‌شن. فقط تاخیر بیشتر هر جفت حساب می‌شه و تمرین‌های بدون جفت جدا حساب می‌شن."
   ].forEach((text) => {
     const paragraph = document.createElement("p");
     paragraph.textContent = text;
@@ -5470,17 +5497,77 @@ function createDelayBucketModalHead(courseDelayState, editingBucket, modalTitleI
   return head;
 }
 
-function createDelayBucketForm(editingBucket) {
+function createDelayBucketForm(courseDelayState, editingBucket) {
   const form = document.createElement("form");
   form.className = "qdv-bucket-form";
   form.dataset.bucketId = editingBucket?.id || "";
 
   const draft = courseBucketEditor?.draft || createDelayBucketDraft(editingBucket);
+  const mode = document.createElement("select");
+  mode.name = "mode";
+  mode.id = "qdv-bucket-input-mode";
+  [["standard", "عادی"], ["paired", "جفتی (بیشترین تاخیر هر جفت)"]].forEach(([value, title]) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = title;
+    mode.appendChild(option);
+  });
+  mode.value = draft.mode;
+
+  const modeField = document.createElement("div");
+  modeField.className = "qdv-bucket-field is-wide";
+  const modeLabel = document.createElement("label");
+  modeLabel.htmlFor = mode.id;
+  modeLabel.textContent = "نوع باکت";
+  modeField.append(modeLabel, mode);
+
+  const keywordField = createDelayBucketField("کلیدواژه", "keyword", "text", draft.keyword, {
+    required: true
+  });
+  const secondKeywordField = createDelayBucketField("کلیدواژهٔ دوم", "pairKeyword", "text", draft.pairKeyword);
+  const firstKeywordInput = keywordField.querySelector("input");
+  const secondKeywordInput = secondKeywordField.querySelector("input");
+  const preview = document.createElement("div");
+  preview.className = "qdv-bucket-field is-wide";
+  const refreshPreview = () => {
+    const paired = mode.value === "paired";
+    keywordField.querySelector("label").textContent = paired ? "کلیدواژهٔ اول" : "کلیدواژه";
+    secondKeywordField.classList.toggle("is-hidden", !paired);
+    preview.classList.toggle("is-hidden", !paired);
+    preview.replaceChildren();
+    const keyword = normalizeDelayBucketPairText(firstKeywordInput.value);
+    const pairKeyword = normalizeDelayBucketPairText(secondKeywordInput.value);
+    firstKeywordInput.setCustomValidity(paired && !keyword ? "کلیدواژهٔ اول را وارد کنید." : "");
+    secondKeywordInput.setCustomValidity(paired && (!pairKeyword || pairKeyword === keyword)
+      ? "دو کلیدواژهٔ متفاوت وارد کنید."
+      : "");
+    if (!paired) {
+      return;
+    }
+
+    if (!keyword || !pairKeyword || keyword === pairKeyword) {
+      const hint = document.createElement("span");
+      hint.className = "qdv-bucket-field-help";
+      hint.textContent = "برای دیدن جفت‌ها، دو کلیدواژهٔ متفاوت وارد کنید.";
+      preview.appendChild(hint);
+      return;
+    }
+
+    const bucket = { ...editingBucket, mode: "paired", keyword, pairKeyword };
+    const assignments = courseDelayState.assignments.filter((assignment) => isAssignmentInDelayBucket(bucket, assignment));
+    preview.appendChild(createDelayBucketPairBreakdown(getDelayBucketPairing(assignments, bucket)));
+  };
+
+  mode.addEventListener("change", refreshPreview);
+  firstKeywordInput.addEventListener("input", refreshPreview);
+  secondKeywordInput.addEventListener("input", refreshPreview);
+  refreshPreview();
 
   form.append(
-    createDelayBucketField("کلیدواژه", "keyword", "text", draft.keyword, {
-      required: true
-    }),
+    modeField,
+    keywordField,
+    secondKeywordField,
+    preview,
     createDelayBucketField("عنوان اختیاری", "title", "text", draft.title, {
       help: "اگر خالی بماند، کلیدواژه روی کارت نمایش داده می‌شود."
     }),
@@ -5641,6 +5728,10 @@ async function saveDelayBucketFromModal(courseDelayState, editingBucket, form) {
     return;
   }
 
+  if (values.mode === "paired" && !form.reportValidity()) {
+    return;
+  }
+
   if (!values.capacityHours) {
     form.querySelector('[name="capacityDays"]')?.focus();
     return;
@@ -5671,6 +5762,8 @@ function getDelayBucketFormValues(form) {
   return {
     title: normalizeText(form.querySelector('[name="title"]')?.value || ""),
     keyword: normalizeText(form.querySelector('[name="keyword"]')?.value || ""),
+    mode: form.querySelector('[name="mode"]')?.value === "paired" ? "paired" : "standard",
+    pairKeyword: normalizeText(form.querySelector('[name="pairKeyword"]')?.value || ""),
     capacityHours: getCapacityHoursFromInputs(form),
     rounding: ["none", "hour", "day"].includes(rounding) ? rounding : "hour"
   };
@@ -5698,6 +5791,8 @@ async function saveDelayBucket(courseId, editingBucket, values) {
       if (existing) {
         existing.title = values.title;
         existing.keyword = values.keyword;
+        existing.mode = values.mode;
+        existing.pairKeyword = values.pairKeyword;
         existing.capacityHours = values.capacityHours;
         existing.rounding = values.rounding;
         existing.updatedAt = now;
@@ -5709,6 +5804,8 @@ async function saveDelayBucket(courseId, editingBucket, values) {
       id: createDelayBucketId(),
       title: values.title,
       keyword: values.keyword,
+      mode: values.mode,
+      pairKeyword: values.pairKeyword,
       capacityHours: values.capacityHours,
       rounding: values.rounding,
       order: courseBuckets.buckets.length,
@@ -5732,7 +5829,7 @@ async function deleteDelayBucket(courseId, bucketId) {
   });
 }
 
-function createDelayBucketCard(courseDelayState, courseBuckets, bucket, membershipCounts) {
+function createDelayBucketCard(courseDelayState, bucket, membershipCounts) {
   const summary = getDelayBucketSummary(courseDelayState, bucket);
   const overlaps = summary.assignments.filter((assignment) => {
     return (membershipCounts.get(assignment.id) || 0) > 1;
@@ -5751,7 +5848,39 @@ function createDelayBucketCard(courseDelayState, courseBuckets, bucket, membersh
     createDelayBucketNote(summary, overlaps)
   );
 
+  if (summary.pairing) {
+    card.appendChild(createDelayBucketPairBreakdown(summary.pairing, summary.chargedHoursByAssignment));
+  }
+
   return card;
+}
+
+function createDelayBucketPairBreakdown(pairing, chargedHoursByAssignment) {
+  const section = document.createElement("div");
+  const heading = document.createElement("strong");
+  heading.className = "qdv-bucket-pair-heading";
+  heading.textContent = `${formatPersianNumber(pairing.pairs.length)} جفت، ${formatPersianNumber(pairing.unmatched.length)} تمرین بدون جفت`;
+  section.appendChild(heading);
+
+  const list = document.createElement("ul");
+  list.className = "qdv-bucket-pair-list";
+  const appendItem = (text, hours) => {
+    const item = document.createElement("li");
+    item.textContent = hours === undefined ? text : `${text} — ${formatUsedHours(hours)}`;
+    list.appendChild(item);
+  };
+  const getCharge = (assignment) => chargedHoursByAssignment.get(assignment.id) || 0;
+  pairing.pairs.forEach(([first, second]) => {
+    const charge = chargedHoursByAssignment ? Math.max(getCharge(first), getCharge(second)) : undefined;
+    appendItem(`${first.name} + ${second.name}`, charge);
+  });
+  pairing.unmatched.forEach((assignment) => {
+    appendItem(`بدون جفت: ${assignment.name}`, chargedHoursByAssignment ? getCharge(assignment) : undefined);
+  });
+  if (list.childElementCount) {
+    section.appendChild(list);
+  }
+  return section;
 }
 
 function createDelayBucketCardHead(courseDelayState, bucket, summary) {
@@ -6223,6 +6352,7 @@ function getDelayBucketSummary(courseDelayState, bucket) {
 
   let unsubmittedHours = 0;
   const unsubmittedAssignments = [];
+  const liveHoursByAssignment = new Map();
   includedAssignments.forEach((assignment) => {
     const liveSeconds = courseDelayState.unsubmittedLiveDelaySecondsByAssignment.get(assignment.id);
     if (!Number.isFinite(liveSeconds) || liveSeconds <= 0) {
@@ -6236,7 +6366,24 @@ function getDelayBucketSummary(courseDelayState, bucket) {
 
     unsubmittedHours += chargedHours;
     unsubmittedAssignments.push(assignment);
+    liveHoursByAssignment.set(assignment.id, chargedHours);
   });
+
+  const pairing = bucket.mode === "paired"
+    ? getDelayBucketPairing(includedAssignments, bucket)
+    : null;
+  if (pairing) {
+    const submitted = (assignment) => chargedHoursByAssignment.get(assignment.id) || 0;
+    const live = (assignment) => liveHoursByAssignment.get(assignment.id) || 0;
+    usedHours = pairing.unmatched.reduce((sum, assignment) => sum + submitted(assignment), 0);
+    unsubmittedHours = pairing.unmatched.reduce((sum, assignment) => sum + live(assignment), 0);
+    pairing.pairs.forEach(([first, second]) => {
+      const charged = Math.max(submitted(first), submitted(second));
+      const projected = Math.max(submitted(first) + live(first), submitted(second) + live(second));
+      usedHours += charged;
+      unsubmittedHours += projected - charged;
+    });
+  }
 
   const capacityHours = Math.max(0, Number(bucket.capacityHours) || 0);
   const projectedOverCapacity = capacityHours > 0
@@ -6251,7 +6398,8 @@ function getDelayBucketSummary(courseDelayState, bucket) {
     projectedOverCapacity,
     remainingHours: capacityHours - usedHours,
     pendingCount,
-    failedCount
+    failedCount,
+    ...(pairing ? { pairing } : {})
   };
 }
 
@@ -6272,10 +6420,10 @@ function getDelayBucketChargedHours(delaySeconds, rounding) {
   return Math.ceil(safeSeconds / 3600);
 }
 
-function getDelayBucketMembershipCounts(courseDelayState, courseBuckets) {
+function getDelayBucketMembershipCounts(courseDelayState, buckets) {
   const counts = new Map();
 
-  courseBuckets.buckets.forEach((bucket) => {
+  buckets.forEach((bucket) => {
     courseDelayState.assignments.forEach((assignment) => {
       if (!isAssignmentInDelayBucket(bucket, assignment)) {
         return;
@@ -6302,6 +6450,14 @@ function isAssignmentInDelayBucket(bucket, assignment) {
 }
 
 function doesAssignmentMatchDelayBucketKeyword(bucket, assignment) {
+  if (bucket.mode === "paired") {
+    const name = normalizeDelayBucketPairText(assignment.name);
+    return [bucket.keyword, bucket.pairKeyword].some((value) => {
+      const keyword = normalizeDelayBucketPairText(value);
+      return keyword && name.includes(keyword);
+    });
+  }
+
   const keyword = normalizeText(bucket.keyword || "").toLocaleLowerCase("fa-IR");
   if (!keyword) {
     return false;
@@ -6310,6 +6466,72 @@ function doesAssignmentMatchDelayBucketKeyword(bucket, assignment) {
   return normalizeText(assignment.name || "")
     .toLocaleLowerCase("fa-IR")
     .includes(keyword);
+}
+
+function normalizeDelayBucketPairText(value) {
+  return normalizePersianDigits(String(value || ""))
+    .replace(/ك/g, "ک")
+    .replace(/[يى]/g, "ی")
+    .toLocaleLowerCase("fa-IR")
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
+    .trim();
+}
+
+function getDelayBucketPairing(assignments, bucket) {
+  const firstKeyword = normalizeDelayBucketPairText(bucket.keyword);
+  const secondKeyword = normalizeDelayBucketPairText(bucket.pairKeyword);
+  const pairs = [];
+  const pairedIds = new Set();
+  if (firstKeyword && secondKeyword && firstKeyword !== secondKeyword) {
+    const candidates = [];
+    assignments.forEach((assignment) => {
+      const name = normalizeDelayBucketPairText(assignment.name);
+      const first = name.includes(firstKeyword);
+      const second = name.includes(secondKeyword);
+      if (first === second) {
+        return;
+      }
+
+      const base = normalizeText(name.split(first ? firstKeyword : secondKeyword).join(" "));
+      candidates.push({ assignment, first, base });
+    });
+
+    const pairBy = (getKey) => {
+      const groups = new Map();
+      candidates.forEach((candidate) => {
+        if (pairedIds.has(candidate.assignment.id)) {
+          return;
+        }
+        const key = getKey(candidate.base);
+        if (!key) {
+          return;
+        }
+        if (!groups.has(key)) {
+          groups.set(key, [[], []]);
+        }
+        groups.get(key)[candidate.first ? 0 : 1].push(candidate.assignment);
+      });
+
+      groups.forEach(([first, second]) => {
+        if (first.length === 1 && second.length === 1) {
+          pairs.push([first[0], second[0]]);
+          pairedIds.add(first[0].id);
+          pairedIds.add(second[0].id);
+        }
+      });
+    };
+
+    pairBy((base) => base);
+    pairBy((base) => {
+      const numbers = base.match(/\d+/g);
+      return numbers?.length === 1 ? numbers[0].replace(/^0+(?=\d)/, "") : "";
+    });
+  }
+
+  return {
+    pairs,
+    unmatched: assignments.filter((assignment) => !pairedIds.has(assignment.id))
+  };
 }
 
 function formatUsedHours(hours) {
@@ -7356,7 +7578,22 @@ function getCourseAssignmentSignature() {
     .join(",");
 }
 
-function boot(force = false) {
+function redirectLegacyCourseNote() {
+  const match = window.location.pathname.match(/^\/course\/(\d+)\/note\/(\d+)\/?$/);
+  if (!match) {
+    return false;
+  }
+
+  const [, courseId, postId] = match;
+  window.location.replace(`/course/${courseId}?activePost=${postId}`);
+  return true;
+}
+
+function boot(force = false, skipWhileTyping = false) {
+  if (redirectLegacyCourseNote() || (skipWhileTyping && isUserTyping())) {
+    return;
+  }
+
   if (!document.body || !document.head) {
     runWhenDocumentReady(() => boot(force));
     return;
@@ -7533,22 +7770,20 @@ function installRouteChangeWatcher() {
 
   if (!routePollTimer) {
     routePollTimer = window.setInterval(() => {
-      runSafely(() => {
-        if (!isUserTyping()) {
-          boot();
-        }
-      });
+      runSafely(() => boot(false, true));
     }, 500);
   }
 }
 
-installCourseFollowStateStorageListener();
-primeCourseFollowStateMirror();
-primeAssignmentStateMirror();
-installRouteChangeWatcher();
-runWhenDocumentReady(() => {
-  runSafely(() => boot(true));
-});
+if (!redirectLegacyCourseNote()) {
+  installCourseFollowStateStorageListener();
+  primeCourseFollowStateMirror();
+  primeAssignmentStateMirror();
+  installRouteChangeWatcher();
+  runWhenDocumentReady(() => {
+    runSafely(() => boot(true));
+  });
+}
 
 function runWhenDocumentReady(callback) {
   if (document.body && document.head) {

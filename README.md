@@ -27,6 +27,7 @@ Everything runs inside your browser. Fix Quera stores its settings and cached da
 
 - Local delay budget buckets in the `درسنامه‌ها` section of a course, so you can model rules like "10 days total across homework".
 - Buckets match assignments by keyword, and you can include or exclude individual assignments by hand.
+- For courses that share one delay charge per theory/practical exercise, choose a **paired** bucket and set two keywords once (for example, `تئوری` and `عملی`). Check the preview to see which assignments match by title or an unambiguous series number. The bucket adds the higher delay from each pair and counts unpaired assignments individually. Other buckets and the course-wide total are unchanged.
 - Capacity in days plus hours, with per-bucket rounding by none, hour, or day.
 - Progress bars with used and remaining capacity, plus a warning when one assignment is counted in two buckets.
 
@@ -37,6 +38,7 @@ Everything runs inside your browser. Fix Quera stores its settings and cached da
 - Set an assignment's delay by hand when it was not submitted on Quera. Overrides flow into course totals and buckets.
 - Active courses start as followed and archived courses as unfollowed, until you choose otherwise. Clearing extension data resets to those defaults.
 - On an unenrolled course page, offer a direct link to Quera's course registration page without redirecting automatically.
+- Open legacy Quera post links from email on the correct course post page.
 
 ### Get deadlines into your calendar
 
