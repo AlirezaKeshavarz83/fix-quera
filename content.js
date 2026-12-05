@@ -6477,6 +6477,19 @@ function normalizeDelayBucketPairText(value) {
     .trim();
 }
 
+function shareDelayBucketSeries(firstBase, secondBase) {
+  const tokens = (base) => base.split(" ").filter((token) => token && !/^\d+$/.test(token));
+  const firstTokens = tokens(firstBase);
+  const secondTokens = tokens(secondBase);
+  if (!firstTokens.length || !secondTokens.length) {
+    return true;
+  }
+
+  const generic = new Set(["تمرین", "سری", "تکلیف", "hw", "assignment", "series", "ex", "exercise"]);
+  return firstTokens.some((token) => secondTokens.includes(token))
+    || (firstTokens.some((token) => generic.has(token)) && secondTokens.some((token) => generic.has(token)));
+}
+
 function getDelayBucketPairing(assignments, bucket) {
   const firstKeyword = normalizeDelayBucketPairText(bucket.keyword);
   const secondKeyword = normalizeDelayBucketPairText(bucket.pairKeyword);
@@ -6495,13 +6508,13 @@ function getDelayBucketPairing(assignments, bucket) {
       }
 
       const first = firstMatch > secondMatch;
-      const base = normalizeText(Math.max(firstMatch, secondMatch) === 2
+      const base = Math.max(firstMatch, secondMatch) === 2
         ? name.replace(new RegExp(first ? firstPattern : secondPattern, "g"), " ")
-        : name.split(first ? firstKeyword : secondKeyword).join(" "));
-      candidates.push({ assignment, first, base });
+        : name.split(first ? firstKeyword : secondKeyword).join(" ");
+      candidates.push({ assignment, first, base: normalizeText(base.replace(/\d+/g, " $& ")) });
     });
 
-    const pairBy = (getKey) => {
+    const pairBy = (getKey, compatible = () => true) => {
       const groups = new Map();
       candidates.forEach((candidate) => {
         if (pairedIds.has(candidate.assignment.id)) {
@@ -6514,14 +6527,16 @@ function getDelayBucketPairing(assignments, bucket) {
         if (!groups.has(key)) {
           groups.set(key, [[], []]);
         }
-        groups.get(key)[candidate.first ? 0 : 1].push(candidate.assignment);
+        groups.get(key)[candidate.first ? 0 : 1].push(candidate);
       });
 
       groups.forEach(([first, second]) => {
-        if (first.length === 1 && second.length === 1) {
-          pairs.push([first[0], second[0]]);
-          pairedIds.add(first[0].id);
-          pairedIds.add(second[0].id);
+        if (first.length === 1 && second.length === 1 && compatible(first[0].base, second[0].base)) {
+          const a = first[0].assignment;
+          const b = second[0].assignment;
+          pairs.push([a, b]);
+          pairedIds.add(a.id);
+          pairedIds.add(b.id);
         }
       });
     };
@@ -6530,7 +6545,7 @@ function getDelayBucketPairing(assignments, bucket) {
     pairBy((base) => {
       const numbers = base.match(/\d+/g);
       return numbers?.length === 1 ? numbers[0].replace(/^0+(?=\d)/, "") : "";
-    });
+    }, shareDelayBucketSeries);
   }
 
   return {
