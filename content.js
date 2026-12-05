@@ -1552,7 +1552,7 @@ function injectStyles() {
       color: #dc4040;
     }
 
-    .qdv-bucket-pair-list {
+    .qdv-bucket-modal .qdv-bucket-pair-list {
       max-block-size: 9rem;
       overflow: auto;
       margin: 0;
@@ -1562,7 +1562,7 @@ function injectStyles() {
       overflow-wrap: anywhere;
     }
 
-    .qdv-bucket-pair-heading {
+    .qdv-bucket-modal .qdv-bucket-pair-heading {
       color: var(--qdv-primary);
       font-size: 12px;
     }
@@ -5555,7 +5555,7 @@ function createDelayBucketForm(courseDelayState, editingBucket) {
 
     const bucket = { ...editingBucket, mode: "paired", keyword, pairKeyword };
     const assignments = courseDelayState.assignments.filter((assignment) => isAssignmentInDelayBucket(bucket, assignment));
-    preview.appendChild(createDelayBucketPairBreakdown(getDelayBucketPairing(assignments, bucket)));
+    preview.appendChild(createDelayBucketPairPreview(getDelayBucketPairing(assignments, bucket)));
   };
 
   mode.addEventListener("change", refreshPreview);
@@ -5848,14 +5848,10 @@ function createDelayBucketCard(courseDelayState, bucket, membershipCounts) {
     createDelayBucketNote(summary, overlaps)
   );
 
-  if (summary.pairing) {
-    card.appendChild(createDelayBucketPairBreakdown(summary.pairing, summary.chargedHoursByAssignment));
-  }
-
   return card;
 }
 
-function createDelayBucketPairBreakdown(pairing, chargedHoursByAssignment) {
+function createDelayBucketPairPreview(pairing) {
   const section = document.createElement("div");
   const heading = document.createElement("strong");
   heading.className = "qdv-bucket-pair-heading";
@@ -5864,18 +5860,16 @@ function createDelayBucketPairBreakdown(pairing, chargedHoursByAssignment) {
 
   const list = document.createElement("ul");
   list.className = "qdv-bucket-pair-list";
-  const appendItem = (text, hours) => {
+  const appendItem = (text) => {
     const item = document.createElement("li");
-    item.textContent = hours === undefined ? text : `${text} — ${formatUsedHours(hours)}`;
+    item.textContent = text;
     list.appendChild(item);
   };
-  const getCharge = (assignment) => chargedHoursByAssignment.get(assignment.id) || 0;
   pairing.pairs.forEach(([first, second]) => {
-    const charge = chargedHoursByAssignment ? Math.max(getCharge(first), getCharge(second)) : undefined;
-    appendItem(`${first.name} + ${second.name}`, charge);
+    appendItem(`${first.name} + ${second.name}`);
   });
   pairing.unmatched.forEach((assignment) => {
-    appendItem(`بدون جفت: ${assignment.name}`, chargedHoursByAssignment ? getCharge(assignment) : undefined);
+    appendItem(`بدون جفت: ${assignment.name}`);
   });
   if (list.childElementCount) {
     section.appendChild(list);
