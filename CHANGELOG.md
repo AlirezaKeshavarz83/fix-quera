@@ -5,6 +5,7 @@ All notable changes to fix-quera are documented in this file.
 ## v0.5.10 - 2026-12-05
 
 - Redirect legacy Quera post links in emails to the post on the course page.
+- Automatically redirect confirmed course 404 pages, including Next.js 404s, from `/course/{id}` to `/course/add_to_course/course/{id}/` instead of showing a registration link.
 - Add a paired delay bucket. Set two keywords once (such as theory and practical), and the bucket automatically charges the greater delay in each matching pair. Unmatched assignments count individually; the course total and other buckets are unchanged.
 
 ## v0.5.9 - 2026-08-20

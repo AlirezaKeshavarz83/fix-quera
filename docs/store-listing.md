@@ -28,7 +28,7 @@ With Fix Quera, you can:
 • Organise your extra-time allowances into separate delay budgets, and always know how much of each budget is used and how much is left.
 • Set two keywords once in a paired delay budget to automatically count only the higher delay for each theory/practical exercise pair.
 • Keep Quera's upcoming-deadlines section down to the courses you follow and the work you have not finished yet.
-• On an unenrolled course page, offer a direct link to Quera's course registration page without redirecting automatically.
+• Automatically redirect course pages that show a 404 (including Next.js 404 pages) to Quera's course registration page.
 • Open legacy Quera post links from email on the correct course post page.
 • Add normal deadlines and hard deadlines to Google Calendar.
 • See the normal deadline and hard deadline together, whether an assignment is in normal time, extra time (مهلت اضافه), or closed, and how much delay is accumulating right now (در تاخیر).
@@ -86,7 +86,7 @@ With Fix Quera, you can:
 - Organise your extra-time allowances into separate delay budgets, and always know how much of each budget is used and how much is left.
 - Set two keywords once in a paired delay budget to automatically count only the higher delay for each theory/practical exercise pair.
 - Keep Quera's upcoming-deadlines section down to the courses you follow and the work you have not finished yet.
-- On an unenrolled course page, offer a direct link to Quera's course registration page without redirecting automatically.
+- Automatically redirect course pages that show a 404 (including Next.js 404 pages) from `/course/{id}` to `/course/add_to_course/course/{id}/`.
 - Open legacy Quera post links from email on the correct course post page.
 - Add normal deadlines and hard deadlines to Google Calendar.
 - See the normal deadline and hard deadline together, whether an assignment is in normal time, extra time (مهلت اضافه), or closed, and how much delay is accumulating right now (در تاخیر).

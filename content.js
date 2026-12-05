@@ -18,8 +18,6 @@ const ASSIGNMENT_CALENDAR_BUTTON_CLASS = "qdv-assignment-calendar-button";
 const COURSE_ASSIGNMENT_CALENDAR_BUTTON_CLASS = "qdv-course-assignment-calendar-button";
 const ASSIGNMENT_CALENDAR_FALLBACK_CLASS = "qdv-assignment-calendar-fallback";
 const ASSIGNMENT_SIDEBAR_PANEL_ID = "qdv-assignment-sidebar-state";
-const COURSE_ADD_LINK_CLASS = "qdv-course-add-link";
-const COURSE_ADD_URL_PREFIX = "https://quera.org/course/add_to_course/course/";
 const CACHE_TTL_HARD_DEADLINE_MS = 3 * 24 * 60 * 60 * 1000;
 const CACHE_TTL_ACTIVE_COURSE_MS = 60 * 60 * 1000;
 const CACHE_TTL_ACTIVE_ASSIGNMENT_MS = 5 * 60 * 1000;
@@ -56,7 +54,9 @@ let courseFollowRenderTimer = null;
 let lastCourseFollowRenderKey = "";
 let courseBucketEditor = null;
 let courseNotFoundObserver = null;
-let courseNotFoundRenderTimer = null;
+let courseNotFoundRedirectTimer = null;
+let redirectedNotFoundCourseId = null;
+const courseNotFoundMarkerIds = new WeakMap();
 
 const rateLimiter = {
   tier: 1,
@@ -2209,59 +2209,6 @@ function injectStyles() {
       color: #12212a;
     }
 
-    .${COURSE_ADD_LINK_CLASS} {
-      --qdv-course-add-primary: var(--colors-primary, #0e7eaa);
-      --qdv-course-add-primary-soft: var(--colors-primary-hover-opaque, rgba(0, 168, 214, 0.07));
-      --qdv-course-add-text: var(--chakra-colors-text-normal, #1a202c);
-      --qdv-course-add-border: var(--colors-border, var(--chakra-colors-border-gray, #e2e8f0));
-      align-items: center;
-      align-self: center;
-      background: transparent;
-      border: 1px solid var(--qdv-course-add-border);
-      border-radius: 5.25px;
-      color: var(--qdv-course-add-primary);
-      display: inline-flex;
-      font-family: inherit;
-      font-size: 14px;
-      font-weight: 500;
-      justify-content: center;
-      line-height: 1.2;
-      margin-block-start: 12px;
-      min-height: 35px;
-      max-width: 100%;
-      padding: 0 12px;
-      text-decoration: none;
-      transition: background-color 120ms cubic-bezier(0.2, 0, 0, 1),
-        border-color 120ms cubic-bezier(0.2, 0, 0, 1);
-    }
-
-    .${COURSE_ADD_LINK_CLASS}:hover,
-    .${COURSE_ADD_LINK_CLASS}:focus {
-      background: var(--qdv-course-add-primary-soft);
-      border-color: var(--qdv-course-add-primary);
-      color: var(--qdv-course-add-primary);
-    }
-
-    .${COURSE_ADD_LINK_CLASS}:focus {
-      outline: 2px solid var(--qdv-course-add-primary-soft);
-      outline-offset: 1px;
-    }
-
-    html[data-theme="dark"] .${COURSE_ADD_LINK_CLASS},
-    [data-theme="dark"] .${COURSE_ADD_LINK_CLASS},
-    body.chakra-ui-dark .${COURSE_ADD_LINK_CLASS} {
-      --qdv-course-add-primary: #91def3;
-      --qdv-course-add-primary-soft: rgba(145, 222, 243, 0.12);
-      --qdv-course-add-text: #edf2f7;
-      --qdv-course-add-border: #2d3748;
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .${COURSE_ADD_LINK_CLASS} {
-        transition: none;
-      }
-    }
-
     @media (max-width: 640px) {
       #${COURSE_DELAY_BUCKET_PANEL_ID} .qdv-bucket-toolbar,
       #${COURSE_DELAY_BUCKET_PANEL_ID} .qdv-bucket-card-head,
@@ -3670,18 +3617,22 @@ function normalizeText(value) {
   return value.replace(/\s+/g, " ").trim();
 }
 
-function getNextDataCourse() {
+function getNextData() {
   const script = document.getElementById("__NEXT_DATA__");
   if (!script?.textContent) {
     return null;
   }
 
   try {
-    return JSON.parse(script.textContent)?.props?.pageProps?.course || null;
+    return JSON.parse(script.textContent);
   } catch (error) {
     console.warn("[Deadline Viewer] Next data parse failed", error);
     return null;
   }
+}
+
+function getNextDataCourse() {
+  return getNextData()?.props?.pageProps?.course || null;
 }
 
 function createEmptyDelayBucketState() {
@@ -6575,93 +6526,83 @@ function removeExistingCourseUi() {
 
   document.getElementById(COURSE_TOTAL_ID)?.remove();
   document.getElementById(COURSE_DELAY_BUCKET_PANEL_ID)?.remove();
-  removeExistingCourseAddLink();
   document.querySelectorAll(".qdv-course-delay").forEach((element) => element.remove());
   document.querySelectorAll(`.${COURSE_ASSIGNMENT_CALENDAR_BUTTON_CLASS}`).forEach((element) => element.remove());
   document.querySelectorAll(`.${ASSIGNMENT_CALENDAR_FALLBACK_CLASS}`).forEach((element) => element.remove());
   courseBucketEditor = null;
 }
 
-function removeExistingCourseAddLink() {
-  document.querySelectorAll(`.${COURSE_ADD_LINK_CLASS}`).forEach((element) => element.remove());
-}
-
-function findCourseNotFoundContainer() {
+function findCourseNotFoundMarker() {
   const root = document.getElementById("__next") || document.body;
   if (!root) {
     return null;
   }
 
-  const notFoundImage = root.querySelector('img[alt="404 Not found"]');
-  const notFoundMessage = Array.from(root.querySelectorAll("p")).find(
-    (element) => normalizeText(element.textContent || "") === "صفحه مورد نظر وجود ندارد"
-  );
-
-  if (!notFoundImage && !notFoundMessage) {
-    return null;
-  }
-
-  if (notFoundMessage) {
-    let container = notFoundMessage.closest("div");
-
-    if (notFoundImage && container && !container.contains(notFoundImage)) {
-      container = notFoundMessage.parentElement;
-      while (container && container !== root && !container.contains(notFoundImage)) {
-        container = container.parentElement;
-      }
-    }
-
-    if (container && container !== root) {
-      return container;
-    }
-  }
-
-  return notFoundImage?.closest("div") || null;
+  const textIs = (element, text) => normalizeText(element?.textContent || "") === text;
+  return root.querySelector('img[alt="404 Not found"]')
+    || Array.from(root.querySelectorAll("p")).find((element) => textIs(element, "صفحه مورد نظر وجود ندارد"))
+    || Array.from(root.querySelectorAll("h1")).find((heading) =>
+      textIs(heading, "404") && textIs(heading.parentElement?.querySelector("h2"), "This page could not be found.")
+    );
 }
 
-function renderCourseAddLink() {
-  if (!isCoursePage()) {
-    removeExistingCourseAddLink();
-    return;
+function hasCourseNotFoundStatus(nextData) {
+  if (!nextData) {
+    return false;
   }
 
-  const container = findCourseNotFoundContainer();
-  if (!container) {
-    removeExistingCourseAddLink();
-    return;
+  // __NEXT_DATA__ describes the initial document, not the current SPA route.
+  const navigation = window.performance?.getEntriesByType("navigation")[0];
+  if (navigation?.name !== window.location.href) {
+    return false;
+  }
+  const status = nextData?.props?.pageProps?.statusCode ?? nextData?.props?.statusCode ?? nextData?.statusCode;
+  return status === 404 || (status == null && nextData?.page === "/_error" && navigation.responseStatus === 404);
+}
+
+function redirectCourseNotFound() {
+  const courseId = getCourseId();
+  if (!courseId) {
+    return false;
+  }
+  if (courseId === redirectedNotFoundCourseId) {
+    return true;
   }
 
-  if (container.querySelector(`.${COURSE_ADD_LINK_CLASS}`)) {
+  const marker = findCourseNotFoundMarker();
+  // Do not use an error view left mounted from another course during SPA navigation.
+  if (marker && !courseNotFoundMarkerIds.has(marker)) {
+    courseNotFoundMarkerIds.set(marker, courseId);
+  }
+
+  const nextData = getNextData();
+  if (String(nextData?.props?.pageProps?.course?.id) === courseId) {
+    return false;
+  }
+
+  if (!hasCourseNotFoundStatus(nextData) && (!marker || courseNotFoundMarkerIds.get(marker) !== courseId)) {
+    return false;
+  }
+
+  redirectedNotFoundCourseId = courseId;
+  window.location.replace(`/course/add_to_course/course/${courseId}/`);
+  return true;
+}
+
+function scheduleCourseNotFoundRedirect() {
+  if (courseNotFoundRedirectTimer) {
     return;
   }
 
   const courseId = getCourseId();
-  if (!courseId) {
-    return;
-  }
-
-  injectStyles();
-
-  const link = document.createElement("a");
-  link.className = COURSE_ADD_LINK_CLASS;
-  link.dir = "rtl";
-  link.href = `${COURSE_ADD_URL_PREFIX}${courseId}/`;
-  link.textContent = "ثبت‌نام در این کلاس";
-  link.setAttribute("aria-label", "ثبت‌نام در این کلاس");
-  container.appendChild(link);
-}
-
-function scheduleCourseAddLink(delayMs = 100) {
-  if (courseNotFoundRenderTimer) {
-    clearTimeout(courseNotFoundRenderTimer);
-  }
-
-  courseNotFoundRenderTimer = setTimeout(() => {
+  courseNotFoundRedirectTimer = setTimeout(() => {
     runSafely(() => {
-      courseNotFoundRenderTimer = null;
-      renderCourseAddLink();
+      courseNotFoundRedirectTimer = null;
+      if (courseId === getCourseId()) {
+        redirectCourseNotFound();
+      }
     });
-  }, delayMs);
+  }, 100);
 }
 
 function observeCourseNotFound() {
@@ -6671,11 +6612,12 @@ function observeCourseNotFound() {
 
   courseNotFoundObserver = new MutationObserver(() => {
     runSafely(() => {
-      scheduleCourseAddLink();
+      scheduleCourseNotFoundRedirect();
     });
   });
 
   courseNotFoundObserver.observe(document.body, {
+    characterData: true,
     childList: true,
     subtree: true
   });
@@ -6687,9 +6629,9 @@ function stopCourseNotFoundObserver() {
     courseNotFoundObserver = null;
   }
 
-  if (courseNotFoundRenderTimer) {
-    clearTimeout(courseNotFoundRenderTimer);
-    courseNotFoundRenderTimer = null;
+  if (courseNotFoundRedirectTimer) {
+    clearTimeout(courseNotFoundRedirectTimer);
+    courseNotFoundRedirectTimer = null;
   }
 }
 
@@ -7625,7 +7567,7 @@ function boot(force = false, skipWhileTyping = false) {
     }
 
     if (isCoursePage()) {
-      scheduleCourseAddLink();
+      scheduleCourseNotFoundRedirect();
     }
     return;
   }
@@ -7634,6 +7576,9 @@ function boot(force = false, skipWhileTyping = false) {
   lastCourseFollowRenderKey = "";
 
   if (isCoursePage()) {
+    if (force && redirectCourseNotFound()) {
+      return;
+    }
     removeExistingUi();
     removeExistingCourseUi();
     removeExistingCourseFollowUi();
@@ -7644,8 +7589,13 @@ function boot(force = false, skipWhileTyping = false) {
     ensureCourseDelaysScheduled(1200);
     observeCourseFollowControls();
     scheduleCourseFollowControls();
-    scheduleCourseAddLink();
+    scheduleCourseNotFoundRedirect();
     return;
+  }
+
+  const notFoundMarker = findCourseNotFoundMarker();
+  if (notFoundMarker) {
+    courseNotFoundMarkerIds.set(notFoundMarker, null);
   }
 
   if (isCourseListPage()) {
