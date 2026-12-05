@@ -6496,8 +6496,8 @@ function getDelayBucketPairing(assignments, bucket) {
   const pairs = [];
   const pairedIds = new Set();
   if (firstKeyword && secondKeyword && firstKeyword !== secondKeyword) {
-    const firstPattern = new RegExp(`(?:^| )${firstKeyword}(?= |$)`);
-    const secondPattern = new RegExp(`(?:^| )${secondKeyword}(?= |$)`);
+    const firstPattern = new RegExp(`(?<!\\p{L})${firstKeyword}(?!\\p{L})`, "u");
+    const secondPattern = new RegExp(`(?<!\\p{L})${secondKeyword}(?!\\p{L})`, "u");
     const candidates = [];
     assignments.forEach((assignment) => {
       const name = normalizeDelayBucketPairText(assignment.name);
@@ -6509,7 +6509,7 @@ function getDelayBucketPairing(assignments, bucket) {
 
       const first = firstMatch > secondMatch;
       const base = Math.max(firstMatch, secondMatch) === 2
-        ? name.replace(new RegExp(first ? firstPattern : secondPattern, "g"), " ")
+        ? name.replace(new RegExp(first ? firstPattern : secondPattern, "gu"), " ")
         : name.split(first ? firstKeyword : secondKeyword).join(" ");
       candidates.push({ assignment, first, base: normalizeText(base.replace(/\d+/g, " $& ")) });
     });
