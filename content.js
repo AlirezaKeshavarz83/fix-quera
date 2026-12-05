@@ -6485,7 +6485,7 @@ function shareDelayBucketSeries(firstBase, secondBase) {
     return true;
   }
 
-  const generic = new Set(["تمرین", "سری", "تکلیف", "hw", "assignment", "series", "ex", "exercise"]);
+  const generic = new Set(["تمرین", "سری", "تکلیف", "hw", "homework", "assignment", "series", "ex", "exercise"]);
   return firstTokens.some((token) => secondTokens.includes(token))
     || (firstTokens.some((token) => generic.has(token)) && secondTokens.some((token) => generic.has(token)));
 }
