@@ -6483,16 +6483,21 @@ function getDelayBucketPairing(assignments, bucket) {
   const pairs = [];
   const pairedIds = new Set();
   if (firstKeyword && secondKeyword && firstKeyword !== secondKeyword) {
+    const firstPattern = new RegExp(`(?:^| )${firstKeyword}(?= |$)`);
+    const secondPattern = new RegExp(`(?:^| )${secondKeyword}(?= |$)`);
     const candidates = [];
     assignments.forEach((assignment) => {
       const name = normalizeDelayBucketPairText(assignment.name);
-      const first = name.includes(firstKeyword);
-      const second = name.includes(secondKeyword);
-      if (first === second) {
+      const firstMatch = firstPattern.test(name) ? 2 : Number(name.includes(firstKeyword));
+      const secondMatch = secondPattern.test(name) ? 2 : Number(name.includes(secondKeyword));
+      if (firstMatch === secondMatch) {
         return;
       }
 
-      const base = normalizeText(name.split(first ? firstKeyword : secondKeyword).join(" "));
+      const first = firstMatch > secondMatch;
+      const base = normalizeText(Math.max(firstMatch, secondMatch) === 2
+        ? name.replace(new RegExp(first ? firstPattern : secondPattern, "g"), " ")
+        : name.split(first ? firstKeyword : secondKeyword).join(" "));
       candidates.push({ assignment, first, base });
     });
 
