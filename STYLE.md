@@ -10,6 +10,7 @@ Observed pages included `https://quera.org/dashboard`, `https://quera.org/course
 
 - Mirror Quera's active theme. Check `body.chakra-ui-light` or `body.chakra-ui-dark` on Chakra pages and use the legacy page colors on assignment pages.
 - Keep UI compact and operational: small controls, short labels, dense but readable tables.
+- Keep injected cards, including delay budget cards, minimal: show only compact summaries, metrics, and controls. Never put per-item lists or multi-line breakdowns directly on a card. Put detailed previews and assignment breakdowns in modals or popovers.
 - Use teal/cyan for primary actions, selected states, and links; do not introduce a second bright brand color.
 - Prefer borders and background shifts over heavy shadows.
 - Keep injected extension UI visually subordinate to Quera's own controls.
